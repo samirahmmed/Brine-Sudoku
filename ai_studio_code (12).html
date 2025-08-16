@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Pro Sudoku (Enhanced)</title>
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+    <style>
+        :root {
+            --screen-transition-duration: 0.35s;
+            --element-transition-duration: 0.1s;
+        }
+
+        body[data-theme="dark"] {
+            --primary-color: #0A84FF; --primary-rgb: 10, 132, 255;
+            --bg-color: #000000; --bg-gradient-1: #1a1a2e; --bg-gradient-2: #16213e; --bg-gradient-3: #0f3460;
+            --surface-color: #1C1C1E; --surface-2-color: #2C2C2E; --text-primary: #FFFFFF; --text-secondary: #AEAEB2;
+            --border-color: #38383A; --fixed-text: #E0E0E0; --user-text: var(--primary-color);
+            --note-text: #8E8E93; --highlight-bg: rgba(var(--primary-rgb), 0.2);
+            --selected-bg: rgba(var(--primary-rgb), 0.35); --error-color: #FF453A; --error-rgb: 255, 69, 58;
+            --success-color: #30D158; --success-rgb: 48, 209, 88;
+        }
+        body[data-theme="light"] {
+            --primary-color: #007AFF; --primary-rgb: 0, 122, 255;
+            --bg-color: #F2F2F7; --bg-gradient-1: #eef2f3; --bg-gradient-2: #e2ebf0; --bg-gradient-3: #d1e0e8;
+            --surface-color: #FFFFFF; --surface-2-color: #E5E5EA; --text-primary: #000000; --text-secondary: #8E8E93;
+            --border-color: #D1D1D6; --fixed-text: #333333; --user-text: var(--primary-color);
+            --note-text: #6C757D; --highlight-bg: rgba(var(--primary-rgb), 0.15);
+            --selected-bg: rgba(var(--primary-rgb), 0.25); --error-color: #FF3B30; --error-rgb: 255, 59, 48;
+            --success-color: #34C759; --success-rgb: 52, 199, 89;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body {
+            width: 100%; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+            background-color: var(--bg-color); color: var(--text-primary);
+            overflow: hidden; user-select: none;
+        }
+        .app-container {
+            width: 100%; height: 100%; display: flex; flex-direction: column; position: relative;
+            max-width: 500px; margin: 0 auto; background-color: var(--bg-color);
+        }
+        /* --- General clickable element animation --- */
+        .menu-btn, .nav-item, .home-card, .setting-item, .number-btn, .action-btn, .icon, .back-btn {
+            transition: transform var(--element-transition-duration) ease-out, box-shadow var(--element-transition-duration) ease-in-out;
+        }
+        .menu-btn:active, .nav-item:active, .home-card:active, .setting-item:active, .number-btn:active, .action-btn:active, .icon:active, .back-btn:active {
+            transform: scale(0.96);
+        }
+        /* --- Screen Navigation --- */
+        .screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; flex-direction: column; background-color: var(--bg-color);
+            transition: transform var(--screen-transition-duration) cubic-bezier(0.4, 0, 0.2, 1), opacity var(--screen-transition-duration);
+            transform: translateX(100%); visibility: hidden; opacity: 0;
+        }
+        .screen.active { transform: translateX(0); z-index: 10; visibility: visible; opacity: 1;}
+        .screen.exiting { transform: translateX(-100%); z-index: 5; visibility: visible; opacity: 0;}
+        .screen-content { flex-grow: 1; overflow-y: auto; padding: 15px; }
+        .screen-content::-webkit-scrollbar { display: none; }
+        .header { display: flex; align-items: center; padding: 15px; font-size: 1.3em; border-bottom: 1px solid var(--border-color); }
+        .header .title { margin: 0 auto; font-weight: 600; }
+        .back-btn { cursor: pointer; position: absolute; left: 15px; font-size: 26px; }
+
+        /* Splash & Home Screen */
+        .splash-loader { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 999; display: flex; justify-content: center; align-items: center; transition: opacity 0.5s; }
+        .splash-loader h1 { font-size: 2.5em; color: #0A84FF; animation: pulse 2s infinite; } @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1);} 50% { opacity: 0.7; transform: scale(1.05); }}
+        .home-header { text-align: center; padding: 40px 20px 20px; } .home-header h1 { font-size: 2.8em; font-weight: 700; color: var(--text-primary); }.home-header p {color: var(--text-secondary); font-size: 1.1em;}
+        .home-card-grid { display: grid; grid-template-columns: 1fr; gap: 15px; padding: 0 15px; }
+        .home-card { background-color: var(--surface-color); border-radius: 18px; padding: 20px; text-align: center; cursor: pointer; border: 1px solid var(--border-color); box-shadow: 0 4px 15px rgba(0,0,0,0.1);}
+        .home-card h2 { font-size: 1.3em; margin-bottom: 5px; color: var(--text-primary); }
+        .home-card p { font-size: 0.9em; color: var(--text-secondary); }
+        #continue-card { display: none; background: linear-gradient(45deg, var(--primary-color), rgba(var(--primary-rgb), 0.7)); color: white; border: none;}
+        #continue-card h2, #continue-card p { color: white; }
+        .menu-btn { width: 100%; padding: 15px; border: 1px solid var(--border-color); border-radius: 14px; font-size: 1.1em; font-weight: 500; cursor: pointer; background-color: var(--surface-color); color: var(--text-primary);}
+        
+        /* New Game Screen */
+        #new-game-screen .screen-content { display: flex; flex-direction: column; justify-content: center; text-align: center; gap: 10px; }
+        #new-game-screen h2 { margin-bottom: 15px; font-size: 1.8em; color: var(--text-secondary); }
+
+        /* Bottom Nav */
+        .bottom-nav { display: flex; width: 100%; background-color: var(--surface-color); border-top: 1px solid var(--border-color); padding: 5px 0; margin-top: auto; z-index: 20;}
+        .nav-item { flex: 1; text-align: center; color: var(--text-secondary); cursor: pointer; padding: 8px 0; }
+        .nav-item.active { color: var(--primary-color); }
+        .nav-item .material-icons { font-size: 24px; } .nav-item p { font-size: 12px; margin-top: 2px; }
+
+        /* Game Screen */
+        #game-screen .screen-content { display: flex; flex-direction: column; padding: 10px; gap: 10px; justify-content: space-between; height: 100%;}
+        .game-header { border-bottom: none; padding: 10px 5px; font-size: 1.1em; justify-content: space-between; } 
+        .icon { cursor: pointer; color: var(--text-secondary); }
+        .stats-bar { display: flex; justify-content: space-between; padding: 0 5px; font-size: 0.9em; }
+        #sudoku-board { position: relative; display: grid; grid-template-columns: repeat(9, 1fr); width: 100%; aspect-ratio: 1 / 1; border: 2px solid var(--border-color); border-radius: 8px; overflow: hidden; background-color: var(--bg-color); margin: auto 0; box-shadow: 0 8px 25px rgba(0,0,0,0.15);}
+        .cell { position: relative; border: 1px solid var(--border-color); display: flex; justify-content: center; align-items: center; font-size: calc(min(6vw, 28px)); cursor: pointer; transition: background-color 0.2s, box-shadow 0.2s; font-weight: 500;}
+        .cell.fixed{color:var(--fixed-text);}.cell.user-input{color:var(--user-text);font-weight: 600;}.cell .val{z-index:2;pointer-events:none;}.cell.selected{background-color:var(--selected-bg) !important; box-shadow: inset 0 0 15px rgba(var(--primary-rgb), 0.5);}.cell.highlight{background-color:var(--highlight-bg);}.cell.same-number{background-color:var(--highlight-bg);}.cell.error{animation:shake-error 0.5s;}.cell.completed-flash{animation:flash .8s ease-out;}.cell:nth-child(3n){border-right-width:2px;}.cell:nth-child(9n){border-right:none;}.cell:nth-child(n+19):nth-child(-n+27),.cell:nth-child(n+46):nth-child(-n+54){border-bottom-width:2px;}
+        .notes-grid { position: absolute; top:0; left:0; width: 100%; height: 100%; display: grid; grid-template-columns: repeat(3, 1fr); pointer-events: none; z-index: 1;}
+        .note { font-size: calc(min(2vw, 10px)); color: var(--note-text); display:flex; justify-content:center; align-items:center; }
+        .number-pad { display: grid; grid-template-columns: repeat(9, 1fr); gap: 5px; }
+        .number-btn { background-color: var(--surface-color); border: 1px solid var(--border-color); color:var(--text-primary); font-size: 24px; padding: 8px 0; border-radius: 8px; cursor: pointer; text-align: center;}
+        .number-btn.selected { background-color: var(--primary-color); border-color: var(--primary-color); transform: translateY(-2px); color: white; box-shadow: 0 4px 8px rgba(var(--primary-rgb), 0.3);} .number-btn small { display: block; font-size: 0.5em; color: var(--text-secondary); margin-top: 2px; visibility: hidden;} .number-btn.show-counts small {visibility: visible;}
+        .number-btn:disabled { opacity: 0.3; cursor: not-allowed; background-color: var(--surface-2-color) !important;}
+        .action-controls { display: flex; justify-content: space-around; padding: 5px 0;} .action-btn { background: none; border: none; color: var(--text-secondary); text-align: center; cursor: pointer; flex: 1;}.action-btn .material-icons { font-size: 24px; } .action-btn p { font-size: 12px; margin-top: 2px;}.action-btn.active {background-color: var(--surface-2-color); border-radius: 8px;}.action-btn.active .material-icons,.action-btn.active p{color: var(--primary-color);} .action-btn #hint-count { font-size: .7em; background-color: var(--error-color); color:#fff; border-radius: 50%; padding: 2px 6px; position: absolute; top: -5px; right: -8px;} .action-btn div { position: relative; display: inline-block;}
+        .score-display { text-align: center; color: var(--text-secondary); font-size: 1.2em; font-weight: 500; } #score-value { color: var(--primary-color); font-weight: bold; }
+        .score-popup { position: absolute; color: var(--success-color); font-weight: bold; font-size: 1em; pointer-events: none; animation: float-up 1s ease-out forwards; z-index: 100; } @keyframes float-up { to { transform: translateY(-50px); opacity: 0; }}
+        #auto-complete-btn { position: absolute; bottom: 160px; left: 50%; transform: translateX(-50%); background-color: var(--success-color); border: none; border-radius: 20px; color: white; padding: 10px 20px; display: none; z-index: 5; box-shadow: 0 4px 15px rgba(var(--success-rgb), 0.4);}
+        .cell.reveal { animation: reveal .5s ease forwards; background-color: var(--bg-color); } @keyframes reveal { to { background-color: var(--primary-color); color: white;} }
+        
+        /* Settings & Stats Screen */
+        .setting-category { margin: 20px 0; } .category-title { color: var(--text-secondary); font-size: 0.9em; padding: 0 10px; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px;}
+        .setting-item { display: flex; justify-content: space-between; align-items: center; background-color: var(--surface-color); padding: 15px; border-radius: 10px; margin-bottom: 2px; cursor: pointer; } .setting-item .icon { color: var(--text-secondary); margin-right: 15px; } .setting-item span { flex-grow: 1; }
+        #setting-reset-stats span { color: var(--error-color); }
+        .switch { position: relative; display: inline-block; width: 51px; height: 31px; } .switch input { opacity: 0; width: 0; height: 0; } .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: var(--surface-2-color); transition: .4s; border-radius: 34px; } .slider:before { position: absolute; content: ""; height: 23px; width: 23px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; box-shadow: 0 1px 3px rgba(0,0,0,0.2);} input:checked+.slider { background-color: var(--primary-color); } input:checked+.slider:before { transform: translateX(20px); }
+        .stat-card-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .stat-card { background-color: var(--surface-color); padding: 15px; border-radius: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); } .stat-card .value { font-size: 2em; font-weight: bold; color: var(--primary-color); } .stat-card .label { color: var(--text-secondary); font-size: 0.9em; }
+        #stats-screen .profile { display: flex; align-items: center; padding: 20px 0; gap: 15px; } .avatar { width: 60px; height: 60px; background-color: var(--primary-color); border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 2em; color: white;}
+        #stats-chart-container { background-color: var(--surface-color); padding: 20px; margin: 10px 0; border-radius: 10px; } .chart-title { text-align: center; margin-bottom: 20px; color: var(--text-secondary); }
+        .chart { display: grid; grid-template-columns: repeat(7, 1fr); align-items: flex-end; height: 150px; gap: 10px; }
+        .bar-wrapper { height: 100%; display: flex; align-items: flex-end; } .chart-bar { background-image: linear-gradient(to top, var(--primary-color), rgba(var(--primary-rgb), 0.5)); border-radius: 5px 5px 0 0; position: relative; animation: grow 1s cubic-bezier(0.25, 1, 0.5, 1); transform-origin: bottom; width: 100%;} .chart-bar .tooltip { position: absolute; bottom: 105%; left: 50%; transform: translateX(-50%); background: var(--surface-2-color); color: var(--text-primary); padding: 5px; border-radius: 5px; font-size: 0.8em; opacity: 0; transition: opacity .2s; pointer-events: none; width: max-content;} .chart-bar:hover .tooltip { opacity: 1; } @keyframes grow { from { transform: scaleY(0); } }
+
+        /* Modals */
+        .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); backdrop-filter: blur(5px); display: flex; justify-content: center; align-items: center; opacity: 0; visibility: hidden; transition: opacity 0.3s, visibility 0s 0.3s; z-index: 100; }
+        .modal-overlay.visible { opacity: 1; visibility: visible; transition: opacity 0.3s; }
+        .modal-content { background: var(--surface-color); padding: 25px; border-radius: 20px; text-align: center; width: 90%; max-width: 350px; transform: scale(0.9); transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); box-shadow: 0 10px 30px rgba(0,0,0,0.2); } .modal-overlay.visible .modal-content { transform: scale(1); } .modal-content h2 { margin-bottom: 10px;} .modal-content p { color: var(--text-secondary); margin-bottom: 20px;}
+        #pause-modal .modal-content { display: flex; flex-direction: column; gap: 10px;}
+        @keyframes shake-error {
+            0%, 100% { transform: translateX(0); background-color: transparent;}
+            10%, 50% { transform: translateX(-5px); }
+            30%, 70% { transform: translateX(5px); }
+            40%, 60% { background-color: rgba(var(--error-rgb), 0.3); }
+        }
+        @keyframes flash{0%{background-color:rgba(var(--success-rgb),.5)}100%{background-color:transparent}}
+    </style>
+</head>
+<body data-theme="dark">
+    <div class="splash-loader"><h1>Sudoku</h1></div>
+    <div class="app-container" style="visibility: hidden;">
+        <!-- Screen 1: Home/Splash -->
+        <div id="splash-screen" class="screen">
+            <div class="screen-content">
+                <div class="home-header"><h1>Pro Sudoku</h1><p>Challenge Your Mind</p></div>
+                <div class="home-card-grid">
+                    <div id="continue-card" class="home-card">
+                        <h2>Continue Game</h2>
+                        <p>Pick up where you left off</p>
+                    </div>
+                    <div id="new-game-card" class="home-card">
+                        <h2>New Classic Game</h2>
+                        <p>Choose your difficulty level</p>
+                    </div>
+                    <div id="daily-challenge-card" class="home-card">
+                        <h2>Daily Challenge</h2>
+                        <p>Play today's unique puzzle</p>
+                    </div>
+                </div>
+            </div>
+            <nav class="bottom-nav"></nav>
+        </div>
+        
+        <!-- Screen 2: Game Screen -->
+        <div id="game-screen" class="screen"><div class="screen-content"></div></div>
+        
+        <!-- Screen 3: Stats Screen -->
+        <div id="stats-screen" class="screen"><div class="header"><i class="material-icons back-btn">arrow_back</i><span class="title">Statistics</span></div><div class="screen-content"><div class="profile"><div class="avatar">P</div><div><h3>Player</h3><p>Sudoku Enthusiast</p></div></div><div class="stat-card-grid"><div class="stat-card"><span class="value" id="stats-wins"></span><span class="label">Games Won</span></div><div class="stat-card"><span class="value" id="stats-perfect-wins"></span><span class="label">Perfect Wins</span></div><div class="stat-card"><span class="value" id="stats-streak"></span><span class="label">Best Win Streak</span></div><div class="stat-card"><span class="value" id="stats-avg-time"></span><span class="label">Average Time</span></div></div><div id="stats-chart-container"><div class="chart-title">Recent Performance (Last 7 Games)</div><div class="chart" id="stats-chart"></div></div></div><nav class="bottom-nav"></nav></div>
+        
+        <!-- Screen 4: Settings Screen -->
+        <div id="settings-screen" class="screen"><div class="header"><i class="material-icons back-btn">arrow_back</i><span class="title">Settings</span></div><div class="screen-content"></div><nav class="bottom-nav"></nav></div>
+        
+        <!-- Screen 5: New Game Difficulty Selection -->
+        <div id="new-game-screen" class="screen"><div class="header"><i class="material-icons back-btn">arrow_back</i><span class="title">New Game</span></div><div class="screen-content"><h2>Select Difficulty</h2><button class="menu-btn" data-diff="easy">Easy</button><button class="menu-btn" data-diff="medium">Medium</button><button class="menu-btn" data-diff="hard">Hard</button><button class="menu-btn" data-diff="expert">Expert</button></div></div>
+        
+        <!-- Pause Modal -->
+        <div id="pause-modal" class="modal-overlay"><div class="modal-content"><h2>Game Paused</h2><button class="menu-btn" id="resume-btn">Resume</button><button class="menu-btn" id="restart-game-btn">Restart</button><button class="menu-btn" id="quit-game-btn">Quit Game</button></div></div>
+    </div>
+<script>
+    // --- APP INITIALIZATION ---
+    window.addEventListener('load', () => {
+        const splash = document.querySelector('.splash-loader');
+        const appContainer = document.querySelector('.app-container');
+        setTimeout(() => {
+            splash.style.opacity = '0';
+            appContainer.style.visibility = 'visible';
+            setTimeout(() => splash.style.display = 'none', 500);
+        }, 1500);
+    });
+    
+    document.addEventListener('DOMContentLoaded', () => {
+        'use strict';
+        
+        // --- GLOBAL VARIABLES & CONSTANTS ---
+        let gameState = {}, playerStats = {}, timerInterval, currentScreen = null;
+        const defaultSettings = { themeMode:'dark', theme:'blue', audio:true, vibration:true, timer:true, mistakeLimit:true, remainingNumbers:true, highlightPeers:true, highlightSame:true, autoRemoveNotes:true, completionAnimation:true, animatedScoring:true, numberFirst:false, autoComplete:true};
+        const themes = { blue:{r:10,g:132,b:255,hex:'#0A84FF'}, green:{r:48,g:209,b:88,hex:'#30D158'}, red:{r:255,g:69,b:58,hex:'#FF453A'}, orange:{r:255,g:159,b:10,hex:'#FF9F0A'}, purple:{r:191,g:90,b:242,hex:'#BF5AF2'}};
+        const difficultyLevels = { easy:38, medium:48, hard:54, expert:60 };
+        const clickSound = new Audio("data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU P19P19/v+E/v8Z/v8w/v9//f9D/0E/wD6I/l4+Jz6b/mM9Of47PHL+RT2Q/z49cf9/PTb/OD0o/7c9Z/6TPTr/YT0w/zE9Lf/APQ//Yz01/zY9Ov/RPTr/MT0u/xM9Qv9QPT7/KD02/3c9Kf/BPTH/OD06/3E9QP/aPSv/fD0n/0k9Qf+kPTO/BD0o/6U9Pf+8PTO/Mz01/xU9M/dZPTX/YT02/yI9Of/PPUL/TT1B/2M9Qf90PT//bT1C/3A9QP9VPUn/Zz0s/zY9OP+LPTb/vD06/1o9NP/mPSv/yT06/z09P/9fPUP/lD08/309P/9zPUH/hj1A/6A9O/+sPTv/sj08/3I9P/+MPUAAAA==");
+        const app = { container: document.querySelector('.app-container'), screens: document.querySelectorAll('.screen'), splash: document.getElementById('splash-screen'), game: document.getElementById('game-screen'), stats: document.getElementById('stats-screen'), settings: document.getElementById('settings-screen'), newGame: document.getElementById('new-game-screen'), pauseModal: document.getElementById('pause-modal')};
+    
+        function init() { loadData(); buildNavs(); buildSettingsScreen(); setupStaticEventListeners(); applyThemeMode(); applyTheme(); if(localStorage.getItem('sudokuGameState')) app.splash.querySelector('#continue-card').style.display = 'block'; showScreen('splash-screen', true); }
+        
+        function setupStaticEventListeners() { 
+            app.splash.querySelector('#new-game-card').addEventListener('click', () => showScreen('new-game-screen')); 
+            app.splash.querySelector('#daily-challenge-card').addEventListener('click', startDailyChallenge);
+            app.splash.querySelector('#continue-card').addEventListener('click', continueGame);
+            app.newGame.querySelectorAll('.menu-btn').forEach(b=>b.addEventListener('click', e => startNewGame(e.target.dataset.diff)));
+            document.querySelectorAll('.back-btn').forEach(b => b.addEventListener('click', () => showScreen('splash-screen')));
+            app.pauseModal.querySelector('#resume-btn').addEventListener('click', resumeGame);
+            app.pauseModal.querySelector('#restart-game-btn').addEventListener('click', ()=>{ showModal({title:'Restart Game?',message:'All progress in this game will be lost.',buttons:[{id:'m-confirm',text:'Confirm',action:()=>{app.pauseModal.classList.remove('visible');startNewGame(gameState.difficulty);}},{id:'m-cancel',text:'Cancel',action:()=>{}}]}) });
+            app.pauseModal.querySelector('#quit-game-btn').addEventListener('click', quitGame);
+        }
+
+        // --- DATA MANAGEMENT ---
+        function loadData() { gameState.settings = JSON.parse(localStorage.getItem('sudokuSettings')) || defaultSettings; playerStats = JSON.parse(localStorage.getItem('sudokuPlayerStats')) || {wins:0, perfectWins:0, streak:0, bestTimes:{}, totalTime:0, gamesPlayed:0, lastGameTimes:[]}; }
+        function saveData(){localStorage.setItem('sudokuGameState',JSON.stringify(gameState));localStorage.setItem('sudokuSettings',JSON.stringify(gameState.settings));localStorage.setItem('sudokuPlayerStats',JSON.stringify(playerStats));}
+
+        // --- NAVIGATION & UI RENDERING ---
+        function showScreen(screenId, isInstant = false) { 
+            if (screenId === currentScreen && !isInstant) return; 
+            playSound(); vibrate(); 
+            const oldScreen = currentScreen ? document.getElementById(currentScreen) : null; 
+            const newScreen = document.getElementById(screenId); 
+            if (oldScreen) oldScreen.classList.add('exiting'); 
+            newScreen.style.transform = isInstant ? 'translateX(0)' : (screenId === 'splash-screen' ? 'translateX(-100%)' : 'translateX(100%)');
+            newScreen.classList.remove('exiting');
+            newScreen.classList.add('active'); 
+            
+            setTimeout(() => {
+                newScreen.style.transform = 'translateX(0)';
+            }, 10);
+
+            currentScreen = screenId; 
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.screen === screenId)); 
+            if (screenId === 'stats-screen') updateStatsDisplay(); 
+            if (isInstant && oldScreen) {
+                oldScreen.classList.remove('active', 'exiting');
+            } else {
+                 setTimeout(() => oldScreen?.classList.remove('active', 'exiting'), 350);
+            }
+        }
+
+        function buildNavs(){const h=`<div class="nav-item" data-screen="splash-screen"><i class="material-icons">home</i><p>Home</p></div><div class="nav-item" data-screen="stats-screen"><i class="material-icons">leaderboard</i><p>Stats</p></div><div class="nav-item" data-screen="settings-screen"><i class="material-icons">settings</i><p>Settings</p></div>`;document.querySelectorAll('.bottom-nav').forEach(n=>{n.innerHTML=h;n.querySelectorAll('.nav-item').forEach(i=>i.addEventListener('click',()=>showScreen(i.dataset.screen)))})}
+        
+        function buildSettingsScreen(){
+            const categories = {
+                'Appearance': [{id:'themeMode',icon:'brightness_6',label:'Light / Dark Mode',type:'toggle'},{id:'theme-color',icon:'palette',label:'Theme Color',type:'link'}],
+                'Feedback': [{id:'audio',icon:'music_note',label:'Audio Effects',type:'toggle'},{id:'vibration',icon:'vibration',label:'Haptic Feedback',type:'toggle'},{id:'animatedScoring',icon:'score',label:'Animated Scoring',type:'toggle'},{id:'completionAnimation',icon:'rocket_launch',label:'Completion Animation',type:'toggle'}],
+                'Gameplay': [{id:'timer',icon:'timer',label:'Show Timer',type:'toggle'},{id:'mistakeLimit',icon:'error_outline',label:'Mistake Limit (3)',type:'toggle'},{id:'numberFirst',icon:'filter_1',label:'Number First Input',type:'toggle'},{id:'remainingNumbers',icon:'pin',label:'Show Remaining Numbers',type:'toggle'},{id:'highlightPeers',icon:'highlight',label:'Highlight Peers',type:'toggle'},{id:'highlightSame',icon:'filter_9_plus',label:'Highlight Same Numbers',type:'toggle'},{id:'autoRemoveNotes',icon:'checklist',label:'Auto-Remove Notes',type:'toggle'},{id:'autoComplete',icon:'auto_fix_high',label:'Show Auto-Complete',type:'toggle'}],
+                'Danger Zone': [{id:'reset-stats',icon:'delete_forever',label:'Reset Statistics',type:'link'}]
+            };
+            let html = '';
+            for (const cat in categories) {
+                html += `<div class="setting-category"><div class="category-title">${cat}</div>`;
+                categories[cat].forEach(s => {
+                    html += `<div class="setting-item" id="setting-${s.id}"><i class="material-icons icon">${s.icon}</i><span>${s.label}</span>`;
+                    if (s.type === 'toggle') {
+                        const isChecked = s.id === 'themeMode' ? gameState.settings[s.id] === 'dark' : gameState.settings[s.id];
+                        html += `<label class="switch"><input type="checkbox" id="toggle-${s.id}" ${isChecked ? 'checked' : ''}><span class="slider"></span></label>`;
+                    } else { html += `<i class="material-icons icon">chevron_right</i>`; }
+                    html += `</div>`;
+                });
+                html += `</div>`;
+            }
+            app.settings.querySelector('.screen-content').innerHTML = html;
+            
+            Object.keys(gameState.settings).forEach(key => {
+                const toggle = document.getElementById(`toggle-${key}`);
+                if(toggle) toggle.addEventListener('change', e => {
+                    if (key === 'themeMode') { gameState.settings[key] = e.target.checked ? 'dark' : 'light'; applyThemeMode(); } 
+                    else { gameState.settings[key] = e.target.checked; }
+                    playSound(); vibrate(); saveData(); applySettings();
+                });
+            });
+            document.getElementById('setting-theme-color').addEventListener('click', showThemeChooser);
+            document.getElementById('setting-reset-stats').addEventListener('click', () => {
+                showModal({ title:'Reset Stats?', message:'All your progress, including wins and times, will be permanently deleted. This cannot be undone.', buttons: [{id:'m-confirm', text:'Confirm Reset', action:()=>{ resetStats(); showModal({title:'Success', message:'Your statistics have been reset.', buttons:[{id:'m-ok', text:'OK'}]}); } }, {id:'m-cancel', text:'Cancel'}] });
+            });
+        }
+        
+        function showModal({title, message, buttons}) { playSound(); const modal = document.createElement('div'); modal.className = 'modal-overlay'; modal.innerHTML = `<div class="modal-content"><h2>${title}</h2><p>${message}</p>${buttons.map(b => `<button class="menu-btn ${b.class || ''}" id="${b.id}">${b.text}</button>`).join('')}</div>`; app.container.appendChild(modal); buttons.forEach(b => document.getElementById(b.id).addEventListener('click', () => { playSound(); vibrate(); b.action(); if(b.close !== false) modal.remove();})); setTimeout(() => modal.classList.add('visible'), 10); return modal; }
+
+        // --- GAME LIFECYCLE ---
+        function startNewGame(difficulty, isDaily = false){ gameState = { grid: 9, score:0, lastMoveTime: Date.now(), combo: 1, solution:[], puzzle:[], userBoard:[], selectedCell:{}, mistakes:0, timeInSeconds:0, isNotesMode:false, selectedNumber:0, history:[], hintsLeft:3, difficulty, isDaily, settings: gameState.settings }; generatePuzzle(isDaily); buildGameUI(); startTimer(); showScreen('game-screen');}
+        function continueGame() { const s=localStorage.getItem('sudokuGameState'); if(s){gameState=JSON.parse(s);buildGameUI();startTimer();showScreen('game-screen');}}
+        function startDailyChallenge() {
+            const today = new Date().toISOString().slice(0, 10);
+            const dailyData = JSON.parse(localStorage.getItem('dailyChallenge')) || {};
+            if (dailyData.date === today && dailyData.puzzle) {
+                gameState.puzzle = dailyData.puzzle;
+                gameState.solution = dailyData.solution;
+                startNewGame('medium', true); 
+                gameState.puzzle = dailyData.puzzle;
+                gameState.solution = dailyData.solution;
+                gameState.userBoard=gameState.puzzle.map(row=>row.map(num=>({num,notes:[],isFixed:num!==0})));
+                buildGameUI();
+                startTimer(); 
+                showScreen('game-screen');
+            } else {
+                startNewGame('medium', true); // Generates a new one
+                localStorage.setItem('dailyChallenge', JSON.stringify({ date: today, puzzle: gameState.puzzle, solution: gameState.solution }));
+            }
+        }
+        function pauseGame(){ if(currentScreen !== 'game-screen' || !timerInterval) return; clearInterval(timerInterval); playSound(); vibrate(); app.pauseModal.classList.add('visible');}
+        function resumeGame(){ if(currentScreen !== 'game-screen') return; startTimer(); playSound(); vibrate(); app.pauseModal.classList.remove('visible');}
+        function quitGame() { showModal({ title: 'Quit Game?', message: 'Your current progress will be saved automatically.', buttons: [ { id: 'm-confirm-quit', text: 'Confirm', action: () => { saveData(); app.pauseModal.classList.remove('visible'); showScreen('splash-screen'); clearInterval(timerInterval); } }, { id: 'm-cancel-quit', text: 'Cancel', action: () => {} } ]}); }
+        function handleWin(){clearInterval(timerInterval);updatePlayerStatsOnWin();localStorage.removeItem('sudokuGameState');app.splash.querySelector('#continue-card').style.display='none';const board=app.game.querySelector('#sudoku-board');const cells=Array.from(board.querySelectorAll('.cell:not(.fixed)'));cells.forEach((cell,i)=>{setTimeout(()=>{cell.classList.add('reveal')},i*10)});setTimeout(()=>{showModal({title:'Congratulations!',message:`You solved it in ${app.game.querySelector('#timer-display').textContent}! Your score: ${gameState.score}`,buttons:[{id:'m-new',text:'New Game',action:() => showScreen('new-game-screen')},{id:'m-home',text:'Home',action:()=>showScreen('splash-screen')}]});},cells.length*10+500)}
+        function handleLoss(){clearInterval(timerInterval);localStorage.removeItem('sudokuGameState');app.splash.querySelector('#continue-card').style.display='none';playerStats.streak=0;saveData();showModal({title:'Game Over',message:'You made too many mistakes.',buttons:[{id:'m-retry',text:'Try Again',action:()=>startNewGame(gameState.difficulty)},{id:'m-home',text:'Home',action:()=>showScreen('splash-screen')}]});}
+
+        // --- PUZZLE GENERATION & VALIDATION ---
+        function generatePuzzle(isDaily){gameState.solution=Array(9).fill().map(()=>Array(9).fill(0));solveSudoku(gameState.solution, isDaily ? new Date().getDate() : undefined);gameState.puzzle=gameState.solution.map(r=>[...r]);let t=difficultyLevels[gameState.difficulty];while(t>0){let r=Math.floor(Math.random()*9),c=Math.floor(Math.random()*9);if(gameState.puzzle[r][c]!==0){gameState.puzzle[r][c]=0;t--;}}gameState.userBoard=gameState.puzzle.map(row=>row.map(num=>({num,notes:[],isFixed:num!==0})));}
+        function solveSudoku(b, seed){const pseudoRandom = seed ? () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; } : Math.random; for(let r=0;r<9;r++)for(let c=0;c<9;c++)if(b[r][c]===0){let n=[1,2,3,4,5,6,7,8,9].sort(()=>.5-pseudoRandom());for(let i of n)if(isMoveValid(b,r,c,i)){b[r][c]=i;if(solveSudoku(b, seed))return!0;b[r][c]=0}return!1}return!0}
+        function isMoveValid(b, row, col, num) { for (let i = 0; i < 9; i++) { if (b[row][i] === num || b[i][col] === num) return false; } let br = Math.floor(row / 3) * 3, bc = Math.floor(col / 3) * 3; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) if (b[br + r][bc + c] === num) return false; return true; }
+
+        // --- GAME UI & EVENT LISTENERS ---
+        function buildGameUI(){const gsc=app.game.querySelector('.screen-content');gsc.innerHTML=`<header class="game-header"><i class="material-icons icon" id="back-to-menu">arrow_back</i><div class="score-display">Score: <span id="score-value">0</span></div><i class="material-icons icon" id="pause-btn">pause</i></header><div class="stats-bar"><div id="mistakes-display"></div><div id="timer-display">00:00</div></div><div id="sudoku-board"></div><div class="action-controls"><button class="action-btn" id="undo-btn"><div><i class="material-icons">undo</i></div><p>Undo</p></button><button class="action-btn" id="erase-btn"><div><i class="material-icons">backspace</i></div><p>Erase</p></button><button class="action-btn" id="notes-btn"><div><i class="material-icons">edit</i></div><p>Pencil</p></button><button class="action-btn" id="hint-btn"><div><i class="material-icons">lightbulb</i><span id="hint-count"></span></div><p>Hint</p></button></div><div class="number-pad"></div><button id="auto-complete-btn">AutoComplete</button>`;createBoard();createNumberPad();setupGameEventListeners();applySettings();updateDisplays();}
+        function createBoard(){const b=app.game.querySelector('#sudoku-board');b.innerHTML='';for(let r=0;r<9;r++)for(let c=0;c<9;c++){const ce=document.createElement('div');ce.className='cell';ce.dataset.row=r;ce.dataset.col=c;const cd=gameState.userBoard[r][c];if(cd.isFixed){ce.innerHTML=`<span class="val">${cd.num}</span>`;ce.classList.add('fixed');}else if(cd.num!==0){ce.innerHTML=`<span class="val">${cd.num}</span>`;ce.classList.add('user-input');}else if(cd.notes.length>0)renderNotes(ce,cd.notes);ce.addEventListener('click',onCellClick);b.appendChild(ce);}}
+        function createNumberPad(){const p=app.game.querySelector('.number-pad');for(let i=1;i<=9;i++){const b=document.createElement('button');b.className='number-btn';b.dataset.num=i;b.innerHTML=`${i}<small id="count-${i}"></small>`;b.addEventListener('click',()=>onNumberPadClick(i));p.appendChild(b);}updateRemainingCounts();}
+        function setupGameEventListeners(){const g=app.game;g.querySelector('#back-to-menu').addEventListener('click',quitGame);g.querySelector('#pause-btn').addEventListener('click',pauseGame);g.querySelector('#undo-btn').addEventListener('click',onUndoClick);g.querySelector('#erase-btn').addEventListener('click',onEraseClick);g.querySelector('#notes-btn').addEventListener('click',e=>{vibrate();playSound();gameState.isNotesMode=!gameState.isNotesMode;e.currentTarget.classList.toggle('active',gameState.isNotesMode);if(gameState.settings.numberFirst&&gameState.selectedNumber!==0){gameState.selectedNumber=0;g.querySelector('.number-btn.selected')?.classList.remove('selected');}});g.querySelector('#hint-btn').addEventListener('click',onHintClick);g.querySelector('#auto-complete-btn').addEventListener('click',runAutoComplete);}
+
+        // --- USER INTERACTION HANDLERS ---
+        function onCellClick(e){const ce=e.target.closest('.cell'),r=parseInt(ce.dataset.row),c=parseInt(ce.dataset.col);vibrate();playSound();if(gameState.settings.numberFirst&&!gameState.isNotesMode&&gameState.selectedNumber!==0&&!gameState.userBoard[r][c].isFixed){handleInput(r,c,gameState.selectedNumber,ce);return;}if(gameState.selectedCell.element)gameState.selectedCell.element.classList.remove('selected');clearHighlights();gameState.selectedCell={row:r,col:c,element:ce};ce.classList.add('selected');if(gameState.settings.highlightPeers)highlightPeers(r,c);const n=ce.querySelector('.val')?.textContent;if(n&&gameState.settings.highlightSame)highlightSameNumbers(parseInt(n));}
+        function onNumberPadClick(n){vibrate();playSound();if(gameState.settings.numberFirst&&!gameState.isNotesMode){gameState.selectedNumber=gameState.selectedNumber===n?0:n;app.game.querySelectorAll('.number-btn').forEach(b=>b.classList.toggle('selected',parseInt(b.dataset.num)===gameState.selectedNumber));}else{const{row:r,col:c,element:e}=gameState.selectedCell;if(e&&!gameState.userBoard[r][c].isFixed)handleInput(r,c,n,e);}}
+        function handleInput(r,c,n,e){const cd=gameState.userBoard[r][c],p=JSON.parse(JSON.stringify(cd));if(gameState.isNotesMode){if(cd.num!==0)return;const ni=cd.notes.indexOf(n);ni>-1?cd.notes.splice(ni,1):cd.notes.push(n);cd.notes.sort((a,b)=>a-b);renderNotes(e,cd.notes);}else{if(gameState.solution[r][c]===n){if(cd.num===n)return;addToHistory({row:r,col:c,prevState:p});cd.num=n;cd.notes=[];e.innerHTML=`<span class="val">${n}</span>`;e.classList.add('user-input');updateScore(e);if(gameState.settings.autoRemoveNotes)autoRemoveNotes(r,c,n);checkCompletion(r,c);updateRemainingCounts();if(isGameWon())handleWin();else if(gameState.settings.autoComplete)checkAutoComplete();}else{e.classList.add('error');setTimeout(()=>e.classList.remove('error'),500);gameState.combo=1;if(gameState.settings.mistakeLimit){gameState.mistakes++;updateDisplays();if(gameState.mistakes>=3&&!isGameWon())handleLoss();}}}if(!gameState.isDaily) saveData();}
+        function onUndoClick(){if(gameState.history.length===0)return;vibrate();playSound();const{row:r,col:c,prevState:p,prevScore:ps}=gameState.history.pop();gameState.userBoard[r][c]=p;gameState.score=ps;const ce=app.game.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);ce.className='cell';if(p.isFixed)ce.classList.add('fixed');if(p.num!==0){ce.innerHTML=`<span class="val">${p.num}</span>`;if(!p.isFixed)ce.classList.add('user-input');}else{renderNotes(ce,p.notes);}updateRemainingCounts();updateDisplays();if(!gameState.isDaily) saveData();}
+        function onEraseClick(){const{row:r,col:c,element:e}=gameState.selectedCell;if(!e||gameState.userBoard[r][c].isFixed)return;const cd=gameState.userBoard[r][c];if(cd.num===0&&cd.notes.length===0)return;vibrate();playSound();addToHistory({row:r,col:c,prevState:JSON.parse(JSON.stringify(cd))});cd.num=0;cd.notes=[];e.innerHTML='';updateRemainingCounts();if(!gameState.isDaily) saveData();}
+        function onHintClick(){if(gameState.hintsLeft<=0)return;vibrate();playSound();let em=[];for(let r=0;r<9;r++)for(let c=0;c<9;c++)if(gameState.userBoard[r][c].num===0)em.push({r,c});if(em.length>0){gameState.hintsLeft--;const{r,c}=em[Math.floor(Math.random()*em.length)];const n=gameState.solution[r][c];const cellEl = app.game.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);cellEl.classList.add('reveal');setTimeout(()=>{cellEl.classList.remove('reveal'); handleInput(r,c,n,cellEl);},500);}}
+        
+        // --- GAME HELPERS & UTILITIES ---
+        function updateScore(cellElement){if(!gameState.settings.animatedScoring)return;const t=Date.now()-gameState.lastMoveTime;gameState.combo=t<3000?gameState.combo+1:1;const p=10+gameState.combo*5;gameState.score+=p;gameState.lastMoveTime=Date.now();updateDisplays();const pop=document.createElement('div');pop.className='score-popup';pop.textContent=`+${p}`;const board=app.game.querySelector('#sudoku-board');board.appendChild(pop);const rect=cellElement.getBoundingClientRect();const boardRect=board.getBoundingClientRect();pop.style.left=`${rect.left-boardRect.left+rect.width/2}px`;pop.style.top=`${rect.top-boardRect.top}px`;setTimeout(()=>pop.remove(),1000);}
+        function checkAutoComplete(){if(!app.game.querySelector('#auto-complete-btn'))return;let e=0;for(let r=0;r<9;r++)for(let c=0;c<9;c++)if(gameState.userBoard[r][c].num===0)e++;const btn=app.game.querySelector('#auto-complete-btn');if(btn&&e<=10)btn.style.display='block'; else if(btn) btn.style.display='none';}
+        function runAutoComplete(){let ch=true;while(ch){ch=false;for(let r=0;r<9;r++)for(let c=0;c<9;c++)if(gameState.userBoard[r][c].num===0){let pos=[];for(let n=1;n<=9;n++){if(isMoveValid(gameState.userBoard.map(row=>row.map(cell=>cell.num)),r,c,n))pos.push(n);}if(pos.length===1){handleInput(r,c,pos[0],app.game.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`));ch=true;}}}}
+        function playSound(){if(gameState.settings?.audio)clickSound.play().catch(e=>{});}
+        function vibrate(){if(gameState.settings?.vibration&&navigator.vibrate)navigator.vibrate(30);}
+        function startTimer(){clearInterval(timerInterval);timerInterval=setInterval(()=>{gameState.timeInSeconds++;updateDisplays();},1000);}
+        function addToHistory(a){a.prevScore=gameState.score;gameState.history.push(a);if(gameState.history.length>30)gameState.history.shift();}
+        function clearHighlights(){app.game?.querySelectorAll('.highlight,.same-number').forEach(c=>c.classList.remove('highlight','same-number'));}
+        function highlightPeers(r,c){for(let i=0;i<9;i++){app.game.querySelector(`.cell[data-row="${r}"][data-col="${i}"]`)?.classList.add('highlight');app.game.querySelector(`.cell[data-row="${i}"][data-col="${c}"]`)?.classList.add('highlight');}let br=Math.floor(r/3)*3,bc=Math.floor(c/3)*3;for(let ir=0;ir<3;ir++)for(let ic=0;ic<3;ic++)app.game.querySelector(`.cell[data-row="${br+ir}"][data-col="${ic+bc}"]`)?.classList.add('highlight');}
+        function highlightSameNumbers(n){app.game.querySelectorAll('.cell').forEach(c=>{if(c.querySelector('.val')?.textContent==n)c.classList.add('same-number');});}
+        function autoRemoveNotes(r,c,n){const ce=[];for(let i=0;i<9;i++){if(i!==c)ce.push({r,c:i});if(i!==r)ce.push({r:i,c});}let br=Math.floor(r/3)*3,bc=Math.floor(c/3)*3;for(let ir=0;ir<3;ir++)for(let ic=0;ic<3;ic++){const tr=br+ir,tc=bc+ic;if((tr!==r||tc!==c)&&!ce.some(cell=>cell.r===tr&&cell.c===tc))ce.push({r:tr,c:tc});}ce.forEach(({r,c})=>{const cd=gameState.userBoard[r][c];if(cd.num===0){const ni=cd.notes.indexOf(n);if(ni>-1){cd.notes.splice(ni,1);const el=app.game.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);if(el)renderNotes(el,cd.notes);}}});}
+        function checkCompletion(r,c){if(!gameState.settings.completionAnimation)return;const check=cells=>{if(cells.every(c=>gameState.userBoard[c.r][c.c].num!==0))cells.forEach(c=>{const el=app.game.querySelector(`.cell[data-row="${c.r}"][data-col="${c.c}"]`);if(el)el.classList.add('completed-flash');setTimeout(()=>el&&el.classList.remove('completed-flash'),800);});};let rowC=[],colC=[];for(let i=0;i<9;i++){rowC.push({r,c:i});colC.push({r:i,c});}check(rowC);check(colC);let br=Math.floor(r/3)*3,bc=Math.floor(c/3)*3,boxC=[];for(let ir=0;ir<3;ir++)for(let ic=0;ic<3;ic++)boxC.push({r:br+ir,c:bc+ic});check(boxC);}
+        function renderNotes(ce,notes){let h='<div class="notes-grid">';for(let i=1;i<=9;i++)h+=`<div class="note">${notes.includes(i)?i:''}</div>`;ce.innerHTML=h+'</div>';}
+        function isGameWon(){return gameState.userBoard.every((row,r)=>row.every((cell,c)=>cell.num===gameState.solution[r][c]));}
+
+        // --- STATS AND SETTINGS ---
+        function updatePlayerStatsOnWin(){if(gameState.isDaily) return; playerStats.wins++;playerStats.streak++;playerStats.gamesPlayed++;playerStats.totalTime+=gameState.timeInSeconds;if(gameState.mistakes===0)playerStats.perfectWins++;const d=gameState.difficulty;if(!playerStats.bestTimes[d]||gameState.timeInSeconds<playerStats.bestTimes[d])playerStats.bestTimes[d]=gameState.timeInSeconds;playerStats.lastGameTimes.push({time:gameState.timeInSeconds});if(playerStats.lastGameTimes.length>7)playerStats.lastGameTimes.shift();saveData();}
+        function resetStats() { playerStats = {wins:0, perfectWins:0, streak:0, bestTimes:{}, totalTime:0, gamesPlayed:0, lastGameTimes:[]}; saveData(); if (currentScreen === 'stats-screen') updateStatsDisplay(); }
+        function updateStatsDisplay(){const f=s=>s>0?`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`:'--:--';const s=app.stats;s.querySelector('#stats-wins').textContent=playerStats.wins;s.querySelector('#stats-perfect-wins').textContent=playerStats.perfectWins;s.querySelector('#stats-streak').textContent=playerStats.streak;s.querySelector('#stats-avg-time').textContent=f(Math.round(playerStats.gamesPlayed>0?playerStats.totalTime/playerStats.gamesPlayed:0));const c=s.querySelector('#stats-chart');c.innerHTML='';if(playerStats.lastGameTimes.length>0){const mt=Math.max(...playerStats.lastGameTimes.map(g=>g.time),1);playerStats.lastGameTimes.forEach(g=>{const bw=document.createElement('div');bw.className='bar-wrapper';bw.innerHTML=`<div class="chart-bar" style="height:${g.time/mt*100}%"><span class="tooltip">${f(g.time)}</span></div>`;c.appendChild(bw);})}}
+        function applySettings(){const g=app.game;if(g.querySelector('.screen-content').innerHTML==='')return;g.querySelector('#timer-display').style.visibility=gameState.settings.timer?'visible':'hidden';g.querySelector('#mistakes-display').style.visibility=gameState.settings.mistakeLimit?'visible':'hidden';g.querySelector('.score-display').style.visibility=gameState.settings.animatedScoring?'visible':'hidden';g.querySelectorAll('.number-btn').forEach(b=>b.classList.toggle('show-counts',gameState.settings.remainingNumbers));}
+        function applyTheme(){const t=themes[gameState.settings.theme];if(!t)return;document.documentElement.style.setProperty('--primary-color',t.hex);document.documentElement.style.setProperty('--primary-rgb',`${t.r},${t.g},${t.b}`);}
+        function applyThemeMode(){ document.body.dataset.theme = gameState.settings.themeMode || 'dark';}
+        function showThemeChooser(){const m=showModal({title:'Choose Theme',message:'',buttons:[]});const c=m.querySelector('.modal-content');let h='<div style="display: flex; justify-content: space-around; margin: 20px 0;">';Object.keys(themes).forEach(k=>{const sel=gameState.settings.theme===k?'selected':'';h+=`<div class="color-swatch ${sel}" data-theme="${k}" style="width:30px;height:30px;border-radius:50%;cursor:pointer;background-color:${themes[k].hex};border:2px solid ${sel?'var(--text-primary)':'transparent'};"></div>`});c.insertAdjacentHTML('beforeend',h+'</div>');c.querySelectorAll('.color-swatch').forEach(s=>s.addEventListener('click',e=>{playSound();vibrate();gameState.settings.theme=e.target.dataset.theme;saveData();applyTheme();m.remove();}))}
+        function updateDisplays(){if(currentScreen!=='game-screen'||!app.game.querySelector('#timer-display'))return;const m=String(Math.floor(gameState.timeInSeconds/60)).padStart(2,'0'),s=String(gameState.timeInSeconds%60).padStart(2,'0');const g=app.game;g.querySelector('#timer-display').textContent=`${m}:${s}`;g.querySelector('#mistakes-display').textContent=`Mistakes: ${gameState.mistakes} / 3`;g.querySelector('#hint-count').textContent=gameState.hintsLeft;g.querySelector('#score-value').textContent=gameState.score;}
+        function updateRemainingCounts(){if(!app.game.querySelector('.number-pad'))return;const cs={};for(let i=1;i<=9;i++)cs[i]=0;gameState.userBoard.forEach(row=>row.forEach(c=>{if(c.num!==0)cs[c.num]++;}));for(let i=1;i<=9;i++){const b=app.game.querySelector(`.number-btn[data-num="${i}"]`);if(b){b.querySelector('small').textContent=9-cs[i];b.disabled=cs[i]>=9;}}}
+        
+        init();
+    });
+</script>
+</body>
+</html>
